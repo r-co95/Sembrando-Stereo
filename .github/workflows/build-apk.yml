@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Configurar Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -29,35 +29,47 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/proyecto"
 
-          if [[ -f settings.gradle.kts ]]; then
+          if [[ -f "$GITHUB_WORKSPACE/settings.gradle.kts" ]]; then
             PROJECT_DIR="$GITHUB_WORKSPACE"
           else
-            ZIP_FILE="SembrandoStereo-PROYECTO-CORREGIDO-FINAL.zip"
-            if [[ ! -f "$ZIP_FILE" ]]; then
-              echo "No se encontró $ZIP_FILE en la raíz del repositorio."
+            ZIP_FILE=""
+
+            while IFS= read -r -d '' candidate; do
+              if unzip -Z1 "$candidate" | grep -qE '(^|/)settings.gradle.kts$'; then
+                ZIP_FILE="$candidate"
+                break
+              fi
+            done < <(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -iname "*.zip" -print0)
+
+            if [[ -z "$ZIP_FILE" ]]; then
+              echo "No se encontró un ZIP que contenga el proyecto Android."
               exit 1
             fi
 
+            echo "Proyecto encontrado en: $ZIP_FILE"
             unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/proyecto"
+
             SETTINGS=$(find "$RUNNER_TEMP/proyecto" -name settings.gradle.kts -print -quit)
             test -n "$SETTINGS"
             PROJECT_DIR=$(dirname "$SETTINGS")
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/logo_sembrando.png"
 
       - name: Crear pantalla principal
         shell: bash
         run: |
-          mkdir -p "$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio"
+          FILE="$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/MainActivity.kt"
 
-          cat > "$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/MainActivity.kt" <<'EOF'
+          cat > "$FILE" <<'EOF'
           package com.sembrandostereo.radio
 
           import android.app.Activity
           import android.os.Bundle
+          import android.content.ComponentName
           import android.graphics.Color
           import android.graphics.Typeface
           import android.graphics.drawable.GradientDrawable
@@ -69,7 +81,6 @@ jobs:
           import android.widget.Space
           import androidx.media3.session.MediaController
           import androidx.media3.session.SessionToken
-          import android.content.ComponentName
           import com.google.common.util.concurrent.MoreExecutors
 
           class MainActivity : Activity() {
@@ -104,24 +115,22 @@ jobs:
                   }
                   root.addView(logo, LinearLayout.LayoutParams(210, 210))
 
-                  val heading = TextView(this).apply {
+                  root.addView(TextView(this).apply {
                       text = "SEMBRANDO ESTÉREO"
                       textSize = 24f
                       typeface = Typeface.DEFAULT_BOLD
                       gravity = Gravity.CENTER
                       setTextColor(Color.WHITE)
                       setPadding(0, 16, 0, 4)
-                  }
-                  root.addView(heading)
+                  })
 
-                  val subtitle = TextView(this).apply {
+                  root.addView(TextView(this).apply {
                       text = "90.1 FM  ·  RADIO EN VIVO"
                       textSize = 16f
                       gravity = Gravity.CENTER
                       setTextColor(turquoise)
                       setPadding(0, 4, 0, 26)
-                  }
-                  root.addView(subtitle)
+                  })
 
                   val panel = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
@@ -144,7 +153,9 @@ jobs:
                   panel.addView(Button(this).apply {
                       text = "▶  REPRODUCIR"
                       textSize = 16f
-                      setOnClickListener { controller?.play() }
+                      setOnClickListener {
+                          controller?.play()
+                      }
                   }, LinearLayout.LayoutParams(
                       LinearLayout.LayoutParams.MATCH_PARENT, 58
                   ).apply { topMargin = 20 })
@@ -152,7 +163,9 @@ jobs:
                   panel.addView(Button(this).apply {
                       text = "Ⅱ  PAUSAR"
                       textSize = 16f
-                      setOnClickListener { controller?.pause() }
+                      setOnClickListener {
+                          controller?.pause()
+                      }
                   }, LinearLayout.LayoutParams(
                       LinearLayout.LayoutParams.MATCH_PARENT, 58
                   ).apply { topMargin = 10 })
@@ -168,6 +181,7 @@ jobs:
                       text = "Desarrollado para Gloria Patricia Cuervo\npor HÆRØTH"
                       textSize = 12f
                       gravity = Gravity.CENTER
+                      setLineSpacing(4f, 1f)
                       setTextColor(Color.rgb(190, 195, 225))
                       setPadding(0, 22, 0, 8)
                   })
@@ -178,6 +192,7 @@ jobs:
                       this,
                       ComponentName(this, PlaybackService::class.java)
                   )
+
                   val future = MediaController.Builder(this, token).buildAsync()
 
                   future.addListener({
@@ -200,7 +215,9 @@ jobs:
       - name: Corregir controles del widget
         shell: bash
         run: |
-          cat > "$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/WidgetCommandReceiver.kt" <<'EOF'
+          FILE="$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/WidgetCommandReceiver.kt"
+
+          cat > "$FILE" <<'EOF'
           package com.sembrandostereo.radio
 
           import android.content.BroadcastReceiver
@@ -267,11 +284,7 @@ jobs:
                                   ACTION_PAUSE -> controller.pause()
                               }
 
-                              val playing = intent.action != ACTION_PAUSE &&
-                                  (intent.action == ACTION_PLAY ||
-                                  intent.action == ACTION_TOGGLE)
-
-                              updateWidget(context, playing)
+                              updateWidget(context, controller.playWhenReady)
 
                           } catch (e: Exception) {
                               android.util.Log.e(
@@ -306,22 +319,21 @@ jobs:
                           context.packageName,
                           R.layout.radio_widget
                       )
+
                       views.setImageViewResource(
                           R.id.play_button,
                           if (playing) android.R.drawable.ic_media_pause
                           else android.R.drawable.ic_media_play
                       )
+
                       manager.updateAppWidget(id, views)
                   }
               }
 
               companion object {
-                  const val ACTION_TOGGLE =
-                      "com.sembrandostereo.radio.TOGGLE"
-                  const val ACTION_PLAY =
-                      "com.sembrandostereo.radio.PLAY"
-                  const val ACTION_PAUSE =
-                      "com.sembrandostereo.radio.PAUSE"
+                  const val ACTION_TOGGLE = "com.sembrandostereo.radio.TOGGLE"
+                  const val ACTION_PLAY = "com.sembrandostereo.radio.PLAY"
+                  const val ACTION_PAUSE = "com.sembrandostereo.radio.PAUSE"
               }
           }
           EOF
@@ -329,7 +341,9 @@ jobs:
       - name: Configurar widget
         shell: bash
         run: |
-          cat > "$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/RadioWidgetProvider.kt" <<'EOF'
+          FILE="$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/RadioWidgetProvider.kt"
+
+          cat > "$FILE" <<'EOF'
           package com.sembrandostereo.radio
 
           import android.app.PendingIntent
