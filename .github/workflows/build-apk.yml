@@ -4,7 +4,9 @@ name: Generar APK Sembrando Estéreo
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
 
 permissions:
   contents: read
@@ -23,31 +25,143 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Localizar y descomprimir proyecto
+      - name: Preparar proyecto Android
+        shell: bash
         run: |
-          set -e
-          ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
+          set -euo pipefail
 
-          if [ -z "$ZIP_FILE" ]; then
-            echo "No se encontró ningún ZIP en el repositorio."
-            exit 1
-          fi
-
-          echo "ZIP encontrado: $ZIP_FILE"
           mkdir -p "$RUNNER_TEMP/proyecto"
-          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/proyecto"
 
-          SETTINGS=$(find "$RUNNER_TEMP/proyecto" -type f -name "settings.gradle.kts" | head -n 1)
+          if [[ -f "settings.gradle.kts" ]]; then
+            PROJECT_DIR="$GITHUB_WORKSPACE"
+          else
+            ZIP_FILE=""
 
-          if [ -z "$SETTINGS" ]; then
-            echo "No se encontró settings.gradle.kts dentro del ZIP."
-            find "$RUNNER_TEMP/proyecto" -maxdepth 4 -type f
-            exit 1
+            for file in \
+              "SembrandoStereo-PROYECTO-CORREGIDO.zip" \
+              "SembrandoStereo-PROYECTO-CORREGIDO-FINAL.zip" \
+              "SembrandoStereoAndroid-CORREGIDO.zip" \
+              "SembrandoStereoAndroid-Corregido-JVM17.zip"; do
+              if [[ -f "$file" ]]; then
+                ZIP_FILE="$file"
+                break
+              fi
+            done
+
+            if [[ -z "$ZIP_FILE" ]]; then
+              echo "No se encontró el ZIP del proyecto Android."
+              exit 1
+            fi
+
+            echo "Proyecto encontrado: $ZIP_FILE"
+            unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/proyecto"
+
+            SETTINGS_FILE=$(find "$RUNNER_TEMP/proyecto" -name settings.gradle.kts -print -quit)
+
+            if [[ -z "$SETTINGS_FILE" ]]; then
+              echo "No se encontró settings.gradle.kts dentro del ZIP."
+              exit 1
+            fi
+
+            PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           fi
 
-          PROJECT_DIR=$(dirname "$SETTINGS")
-          echo "Proyecto localizado en: $PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+
+      - name: Corregir pantalla principal
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          FILE="$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/MainActivity.kt"
+
+          cat > "$FILE" <<'EOF'
+          package com.sembrandostereo.radio
+
+          import android.app.Activity
+          import android.os.Bundle
+          import android.graphics.Color
+          import android.view.Gravity
+          import android.content.ComponentName
+          import android.widget.LinearLayout
+          import android.widget.ImageView
+          import android.widget.TextView
+          import android.widget.Button
+          import androidx.media3.session.SessionToken
+          import androidx.media3.session.MediaController as PlayerMediaController
+          import com.google.common.util.concurrent.MoreExecutors
+
+          class MainActivity : Activity() {
+
+              private var controller: PlayerMediaController? = null
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  val navy = Color.rgb(25, 22, 95)
+                  val turquoise = Color.rgb(72, 216, 203)
+
+                  val box = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER
+                      setPadding(28, 32, 28, 32)
+                      setBackgroundColor(navy)
+                  }
+
+                  val logo = ImageView(this).apply {
+                      setImageResource(R.drawable.logo_sembrando)
+                      scaleType = ImageView.ScaleType.FIT_CENTER
+                  }
+
+                  box.addView(logo, LinearLayout.LayoutParams(240, 240))
+
+                  box.addView(TextView(this).apply {
+                      text = "RADIO EN VIVO · 90.1 FM"
+                      textSize = 18f
+                      setTextColor(turquoise)
+                      gravity = Gravity.CENTER
+                      setPadding(0, 12, 0, 24)
+                  })
+
+                  box.addView(Button(this).apply {
+                      text = "REPRODUCIR"
+                      setOnClickListener {
+                          controller?.play()
+                      }
+                  })
+
+                  box.addView(Button(this).apply {
+                      text = "PAUSAR"
+                      setOnClickListener {
+                          controller?.pause()
+                      }
+                  })
+
+                  setContentView(box)
+
+                  val future = PlayerMediaController.Builder(
+                      this,
+                      SessionToken(
+                          this,
+                          ComponentName(this, PlaybackService::class.java)
+                      )
+                  ).buildAsync()
+
+                  future.addListener({
+                      controller = future.get()
+                  }, MoreExecutors.directExecutor())
+              }
+
+              override fun onDestroy() {
+                  controller?.release()
+                  controller = null
+                  super.onDestroy()
+              }
+          }
+          EOF
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
