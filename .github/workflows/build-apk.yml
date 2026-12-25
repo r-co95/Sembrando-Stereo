@@ -58,7 +58,7 @@ jobs:
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/logo_sembrando.png"
 
-      - name: Diseñar pantalla principal
+      - name: Diseñar pantalla principal accesible
         shell: bash
         run: |
           FILE="$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/MainActivity.kt"
@@ -77,6 +77,7 @@ jobs:
           import android.widget.LinearLayout
           import android.widget.ImageView
           import android.widget.TextView
+          import android.widget.ScrollView
           import android.widget.Toast
           import androidx.core.view.WindowCompat
           import androidx.core.view.ViewCompat
@@ -116,8 +117,47 @@ jobs:
                           "▶  REPRODUCIR"
                       }
 
-                      playButton.setTextColor(navy)
                       stopButton.alpha = if (playing) 1f else 0.65f
+                  }
+              }
+
+              private fun createRadioButton(
+                  text: String,
+                  textColor: Int,
+                  backgroundColor: Int,
+                  outlined: Boolean = false
+              ): TextView {
+                  return TextView(this).apply {
+                      this.text = text
+                      textSize = 18f
+                      typeface = Typeface.DEFAULT_BOLD
+                      gravity = Gravity.CENTER
+                      textAlignment = TextView.TEXT_ALIGNMENT_CENTER
+
+                      // Permitir que el texto ocupe más de una línea.
+                      maxLines = 3
+                      minLines = 1
+                      includeFontPadding = true
+                      setLineSpacing(3f, 1f)
+
+                      // Altura flexible para letras grandes.
+                      minHeight = (82 * resources.displayMetrics.density).toInt()
+                      setPadding(16, 14, 16, 14)
+
+                      background = GradientDrawable().apply {
+                          setColor(backgroundColor)
+                          cornerRadius = 18f * resources.displayMetrics.density
+                          if (outlined) {
+                              setStroke(
+                                  (2 * resources.displayMetrics.density).toInt(),
+                                  turquoise
+                              )
+                          }
+                      }
+
+                      setTextColor(textColor)
+                      isClickable = true
+                      isFocusable = true
                   }
               }
 
@@ -142,18 +182,29 @@ jobs:
                       )
                   }
 
-                  // Reservar espacio para las barras del sistema.
                   ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
                       val bars = insets.getInsets(
                           WindowInsetsCompat.Type.systemBars()
                       )
-                      view.setPadding(24, 18 + bars.top, 24, 18 + bars.bottom)
+                      view.setPadding(
+                          24,
+                          18 + bars.top,
+                          24,
+                          18 + bars.bottom
+                      )
                       insets
+                  }
+
+                  val scroll = ScrollView(this).apply {
+                      isFillViewport = true
+                      clipToPadding = false
+                      overScrollMode = ScrollView.OVER_SCROLL_IF_CONTENT_SCROLLS
                   }
 
                   val content = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       gravity = Gravity.CENTER
+                      setPadding(0, 20, 0, 20)
                   }
 
                   val logo = ImageView(this).apply {
@@ -169,6 +220,7 @@ jobs:
                       typeface = Typeface.DEFAULT_BOLD
                       gravity = Gravity.CENTER
                       setTextColor(white)
+                      maxLines = 2
                       setPadding(0, 18, 0, 5)
                   })
 
@@ -177,13 +229,14 @@ jobs:
                       textSize = 17f
                       gravity = Gravity.CENTER
                       setTextColor(turquoise)
+                      maxLines = 2
                       setPadding(0, 3, 0, 28)
                   })
 
                   val panel = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       gravity = Gravity.CENTER
-                      setPadding(18, 24, 18, 24)
+                      setPadding(16, 22, 16, 22)
                       background = GradientDrawable().apply {
                           setColor(Color.argb(45, 255, 255, 255))
                           cornerRadius = 24f
@@ -193,75 +246,62 @@ jobs:
 
                   panel.addView(TextView(this).apply {
                       text = "●  TRANSMISIÓN EN DIRECTO"
-                      textSize = 14f
+                      textSize = 15f
                       gravity = Gravity.CENTER
                       typeface = Typeface.DEFAULT_BOLD
                       setTextColor(turquoise)
+                      maxLines = 2
                   })
 
-                  playButton = TextView(this).apply {
-                      text = "▶  REPRODUCIR"
-                      textSize = 16f
-                      gravity = Gravity.CENTER
-                      includeFontPadding = false
-                      maxLines = 1
-                      typeface = Typeface.DEFAULT_BOLD
-                      setTextColor(navy)
-                      background = GradientDrawable().apply {
-                          setColor(turquoise)
-                          cornerRadius = 16f
-                      }
-                      isClickable = true
-                      isFocusable = true
+                  playButton = createRadioButton(
+                      "▶  REPRODUCIR",
+                      navy,
+                      turquoise
+                  )
 
-                      setOnClickListener {
-                          if (controller == null) {
-                              Toast.makeText(
-                                  this@MainActivity,
-                                  "Conectando con la emisora...",
-                                  Toast.LENGTH_SHORT
-                              ).show()
-                          } else {
-                              controller?.play()
-                              updatePlaybackUi()
-                          }
+                  playButton.setOnClickListener {
+                      if (controller == null) {
+                          Toast.makeText(
+                              this@MainActivity,
+                              "Conectando con la emisora...",
+                              Toast.LENGTH_SHORT
+                          ).show()
+                      } else {
+                          controller?.play()
+                          updatePlaybackUi()
                       }
                   }
 
                   panel.addView(
                       playButton,
                       LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT, 62
-                      ).apply { topMargin = 24 }
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply {
+                          topMargin = 24
+                      }
                   )
 
-                  stopButton = TextView(this).apply {
-                      text = "■  DETENER"
-                      textSize = 16f
-                      gravity = Gravity.CENTER
-                      includeFontPadding = false
-                      maxLines = 1
-                      typeface = Typeface.DEFAULT_BOLD
-                      setTextColor(white)
-                      background = GradientDrawable().apply {
-                          setColor(Color.argb(35, 255, 255, 255))
-                          cornerRadius = 16f
-                          setStroke(2, turquoise)
-                      }
-                      isClickable = true
-                      isFocusable = true
+                  stopButton = createRadioButton(
+                      "■  DETENER",
+                      white,
+                      Color.argb(35, 255, 255, 255),
+                      true
+                  )
 
-                      setOnClickListener {
-                          controller?.stop()
-                          updatePlaybackUi()
-                      }
+                  stopButton.setOnClickListener {
+                      controller?.stop()
+                      updatePlaybackUi()
                   }
 
                   panel.addView(
                       stopButton,
                       LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT, 62
-                      ).apply { topMargin = 18 }
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply {
+                          topMargin = 20
+                      }
                   )
 
                   content.addView(
@@ -272,9 +312,16 @@ jobs:
                       )
                   )
 
-                  // El contenido principal ocupa el espacio central.
-                  root.addView(
+                  scroll.addView(
                       content,
+                      ScrollView.LayoutParams(
+                          ScrollView.LayoutParams.MATCH_PARENT,
+                          ScrollView.LayoutParams.WRAP_CONTENT
+                      )
+                  )
+
+                  root.addView(
+                      scroll,
                       LinearLayout.LayoutParams(
                           LinearLayout.LayoutParams.MATCH_PARENT,
                           0,
@@ -282,12 +329,11 @@ jobs:
                       )
                   )
 
-                  // Crédito elevado sobre la barra de navegación.
                   root.addView(TextView(this).apply {
                       text = "Desarrollado para Gloria Patricia Cuervo\npor Jorge Rico"
                       textSize = 12f
                       gravity = Gravity.CENTER
-                      includeFontPadding = true
+                      maxLines = 3
                       setLineSpacing(4f, 1f)
                       setTextColor(Color.rgb(205, 210, 235))
                       setPadding(0, 12, 0, 8)
