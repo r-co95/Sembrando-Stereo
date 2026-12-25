@@ -42,11 +42,11 @@ jobs:
             done < <(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -iname "*.zip" -print0)
 
             if [[ -z "$ZIP_FILE" ]]; then
-              echo "No se encontró un ZIP que contenga el proyecto Android."
+              echo "No se encontró un ZIP con el proyecto Android."
               exit 1
             fi
 
-            echo "Proyecto encontrado en: $ZIP_FILE"
+            echo "Usando: $ZIP_FILE"
             unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/proyecto"
 
             SETTINGS=$(find "$RUNNER_TEMP/proyecto" -name settings.gradle.kts -print -quit)
@@ -55,14 +55,14 @@ jobs:
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/logo_sembrando.png"
 
-      - name: Crear pantalla principal
+      - name: Diseñar pantalla principal
         shell: bash
         run: |
           FILE="$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/MainActivity.kt"
+          mkdir -p "$(dirname "$FILE")"
 
           cat > "$FILE" <<'EOF'
           package com.sembrandostereo.radio
@@ -74,11 +74,11 @@ jobs:
           import android.graphics.Typeface
           import android.graphics.drawable.GradientDrawable
           import android.view.Gravity
+          import android.view.View
           import android.widget.LinearLayout
           import android.widget.ImageView
           import android.widget.TextView
-          import android.widget.Button
-          import android.widget.Space
+          import android.widget.Toast
           import androidx.media3.session.MediaController
           import androidx.media3.session.SessionToken
           import com.google.common.util.concurrent.MoreExecutors
@@ -86,8 +86,10 @@ jobs:
           class MainActivity : Activity() {
 
               private var controller: MediaController? = null
+
               private val navy = Color.rgb(25, 22, 95)
               private val turquoise = Color.rgb(72, 216, 203)
+              private val white = Color.WHITE
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
@@ -98,7 +100,7 @@ jobs:
                   val root = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       gravity = Gravity.CENTER
-                      setPadding(26, 24, 26, 18)
+                      setPadding(24, 20, 24, 28)
                       background = GradientDrawable(
                           GradientDrawable.Orientation.TL_BR,
                           intArrayOf(
@@ -109,27 +111,36 @@ jobs:
                       )
                   }
 
+                  val content = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER
+                  }
+
                   val logo = ImageView(this).apply {
                       setImageResource(R.drawable.logo_sembrando)
                       scaleType = ImageView.ScaleType.FIT_CENTER
                   }
-                  root.addView(logo, LinearLayout.LayoutParams(210, 210))
 
-                  root.addView(TextView(this).apply {
+                  content.addView(
+                      logo,
+                      LinearLayout.LayoutParams(170, 170)
+                  )
+
+                  content.addView(TextView(this).apply {
                       text = "SEMBRANDO ESTÉREO"
-                      textSize = 24f
+                      textSize = 25f
                       typeface = Typeface.DEFAULT_BOLD
                       gravity = Gravity.CENTER
-                      setTextColor(Color.WHITE)
-                      setPadding(0, 16, 0, 4)
+                      setTextColor(white)
+                      setPadding(0, 18, 0, 5)
                   })
 
-                  root.addView(TextView(this).apply {
+                  content.addView(TextView(this).apply {
                       text = "90.1 FM  ·  RADIO EN VIVO"
-                      textSize = 16f
+                      textSize = 17f
                       gravity = Gravity.CENTER
                       setTextColor(turquoise)
-                      setPadding(0, 4, 0, 26)
+                      setPadding(0, 3, 0, 25)
                   })
 
                   val panel = LinearLayout(this).apply {
@@ -137,54 +148,111 @@ jobs:
                       gravity = Gravity.CENTER
                       setPadding(18, 22, 18, 22)
                       background = GradientDrawable().apply {
-                          setColor(Color.argb(35, 255, 255, 255))
+                          setColor(Color.argb(45, 255, 255, 255))
                           cornerRadius = 24f
-                          setStroke(1, Color.argb(90, 72, 216, 203))
+                          setStroke(1, Color.argb(100, 72, 216, 203))
                       }
                   }
 
                   panel.addView(TextView(this).apply {
                       text = "●  TRANSMISIÓN EN DIRECTO"
-                      textSize = 13f
+                      textSize = 14f
                       gravity = Gravity.CENTER
                       setTextColor(turquoise)
+                      typeface = Typeface.DEFAULT_BOLD
                   })
 
-                  panel.addView(Button(this).apply {
-                      text = "▶  REPRODUCIR"
+                  val playButton = TextView(this).apply {
+                      text = "▶   REPRODUCIR"
                       textSize = 16f
-                      setOnClickListener {
-                          controller?.play()
+                      gravity = Gravity.CENTER
+                      typeface = Typeface.DEFAULT_BOLD
+                      setTextColor(navy)
+                      background = GradientDrawable().apply {
+                          setColor(turquoise)
+                          cornerRadius = 16f
                       }
-                  }, LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT, 58
-                  ).apply { topMargin = 20 })
+                      isClickable = true
+                      isFocusable = true
+                      setPadding(12, 16, 12, 16)
+                      setOnClickListener {
+                          if (controller == null) {
+                              Toast.makeText(
+                                  this@MainActivity,
+                                  "Conectando con la emisora...",
+                                  Toast.LENGTH_SHORT
+                              ).show()
+                          } else {
+                              controller?.play()
+                          }
+                      }
+                  }
 
-                  panel.addView(Button(this).apply {
-                      text = "Ⅱ  PAUSAR"
+                  panel.addView(
+                      playButton,
+                      LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, 58
+                      ).apply { topMargin = 22 }
+                  )
+
+                  val pauseButton = TextView(this).apply {
+                      text = "Ⅱ   PAUSAR"
                       textSize = 16f
+                      gravity = Gravity.CENTER
+                      typeface = Typeface.DEFAULT_BOLD
+                      setTextColor(white)
+                      background = GradientDrawable().apply {
+                          setColor(Color.argb(35, 255, 255, 255))
+                          cornerRadius = 16f
+                          setStroke(2, turquoise)
+                      }
+                      isClickable = true
+                      isFocusable = true
+                      setPadding(12, 16, 12, 16)
                       setOnClickListener {
                           controller?.pause()
                       }
-                  }, LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT, 58
-                  ).apply { topMargin = 10 })
+                  }
 
-                  root.addView(panel, LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT,
-                      LinearLayout.LayoutParams.WRAP_CONTENT
-                  ))
+                  panel.addView(
+                      pauseButton,
+                      LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, 58
+                      ).apply { topMargin = 12 }
+                  )
 
-                  root.addView(Space(this), LinearLayout.LayoutParams(1, 0, 1f))
+                  content.addView(
+                      panel,
+                      LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      )
+                  )
 
-                  root.addView(TextView(this).apply {
-                      text = "Desarrollado para Gloria Patricia Cuervo\npor HÆRØTH"
+                  root.addView(
+                      content,
+                      LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      )
+                  )
+
+                  val credit = TextView(this).apply {
+                      text = "Desarrollado para Gloria Patricia Cuervo\npor Jorge Rico"
                       textSize = 12f
                       gravity = Gravity.CENTER
                       setLineSpacing(4f, 1f)
-                      setTextColor(Color.rgb(190, 195, 225))
-                      setPadding(0, 22, 0, 8)
-                  })
+                      setTextColor(Color.rgb(205, 210, 235))
+                      setPadding(0, 30, 0, 8)
+                  }
+
+                  root.addView(
+                      credit,
+                      LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      )
+                  )
 
                   setContentView(root)
 
@@ -199,7 +267,11 @@ jobs:
                       try {
                           controller = future.get()
                       } catch (e: Exception) {
-                          android.util.Log.e("Sembrando", "Error conectando radio", e)
+                          android.util.Log.e(
+                              "Sembrando",
+                              "Error conectando radio",
+                              e
+                          )
                       }
                   }, MoreExecutors.directExecutor())
               }
@@ -289,7 +361,7 @@ jobs:
                           } catch (e: Exception) {
                               android.util.Log.e(
                                   "SembrandoWidget",
-                                  "Error enviando orden al reproductor",
+                                  "Error en el reproductor",
                                   e
                               )
                           } finally {
@@ -319,13 +391,11 @@ jobs:
                           context.packageName,
                           R.layout.radio_widget
                       )
-
                       views.setImageViewResource(
                           R.id.play_button,
                           if (playing) android.R.drawable.ic_media_pause
                           else android.R.drawable.ic_media_play
                       )
-
                       manager.updateAppWidget(id, views)
                   }
               }
