@@ -78,6 +78,7 @@ jobs:
           import android.widget.ImageView
           import android.widget.TextView
           import android.widget.ScrollView
+          import android.widget.FrameLayout
           import android.widget.Toast
           import androidx.core.view.WindowCompat
           import androidx.core.view.ViewCompat
@@ -134,19 +135,18 @@ jobs:
                       gravity = Gravity.CENTER
                       textAlignment = TextView.TEXT_ALIGNMENT_CENTER
 
-                      // Permitir que el texto ocupe más de una línea.
                       maxLines = 3
                       minLines = 1
                       includeFontPadding = true
                       setLineSpacing(3f, 1f)
 
-                      // Altura flexible para letras grandes.
                       minHeight = (82 * resources.displayMetrics.density).toInt()
                       setPadding(16, 14, 16, 14)
 
                       background = GradientDrawable().apply {
                           setColor(backgroundColor)
                           cornerRadius = 18f * resources.displayMetrics.density
+
                           if (outlined) {
                               setStroke(
                                   (2 * resources.displayMetrics.density).toInt(),
@@ -172,6 +172,7 @@ jobs:
                       orientation = LinearLayout.VERTICAL
                       gravity = Gravity.CENTER
                       setPadding(24, 18, 24, 18)
+
                       background = GradientDrawable(
                           GradientDrawable.Orientation.TL_BR,
                           intArrayOf(
@@ -186,12 +187,14 @@ jobs:
                       val bars = insets.getInsets(
                           WindowInsetsCompat.Type.systemBars()
                       )
+
                       view.setPadding(
                           24,
                           18 + bars.top,
                           24,
                           18 + bars.bottom
                       )
+
                       insets
                   }
 
@@ -212,7 +215,10 @@ jobs:
                       scaleType = ImageView.ScaleType.FIT_CENTER
                   }
 
-                  content.addView(logo, LinearLayout.LayoutParams(170, 170))
+                  content.addView(
+                      logo,
+                      LinearLayout.LayoutParams(170, 170)
+                  )
 
                   content.addView(TextView(this).apply {
                       text = "SEMBRANDO ESTÉREO"
@@ -237,10 +243,14 @@ jobs:
                       orientation = LinearLayout.VERTICAL
                       gravity = Gravity.CENTER
                       setPadding(16, 22, 16, 22)
+
                       background = GradientDrawable().apply {
                           setColor(Color.argb(45, 255, 255, 255))
                           cornerRadius = 24f
-                          setStroke(1, Color.argb(100, 72, 216, 203))
+                          setStroke(
+                              1,
+                              Color.argb(100, 72, 216, 203)
+                          )
                       }
                   }
 
@@ -312,11 +322,12 @@ jobs:
                       )
                   )
 
+                  // Corrección: ScrollView utiliza FrameLayout.LayoutParams.
                   scroll.addView(
                       content,
-                      ScrollView.LayoutParams(
-                          ScrollView.LayoutParams.MATCH_PARENT,
-                          ScrollView.LayoutParams.WRAP_CONTENT
+                      FrameLayout.LayoutParams(
+                          FrameLayout.LayoutParams.MATCH_PARENT,
+                          FrameLayout.LayoutParams.WRAP_CONTENT
                       )
                   )
 
