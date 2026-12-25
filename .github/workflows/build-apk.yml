@@ -42,7 +42,7 @@ jobs:
             done < <(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -iname "*.zip" -print0)
 
             if [[ -z "$ZIP_FILE" ]]; then
-              echo "No se encontró un ZIP que contenga el proyecto Android."
+              echo "No se encontró un ZIP con el proyecto Android."
               exit 1
             fi
 
@@ -55,7 +55,6 @@ jobs:
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/logo_sembrando.png"
 
@@ -79,6 +78,10 @@ jobs:
           import android.widget.ImageView
           import android.widget.TextView
           import android.widget.Toast
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowInsetsCompat
+          import androidx.media3.common.Player
           import androidx.media3.session.MediaController
           import androidx.media3.session.SessionToken
           import com.google.common.util.concurrent.MoreExecutors
@@ -86,21 +89,49 @@ jobs:
           class MainActivity : Activity() {
 
               private var controller: MediaController? = null
+              private lateinit var playButton: TextView
+              private lateinit var stopButton: TextView
 
               private val navy = Color.rgb(25, 22, 95)
               private val turquoise = Color.rgb(72, 216, 203)
               private val white = Color.WHITE
 
+              private val playerListener = object : Player.Listener {
+                  override fun onIsPlayingChanged(isPlaying: Boolean) {
+                      updatePlaybackUi()
+                  }
+
+                  override fun onPlaybackStateChanged(playbackState: Int) {
+                      updatePlaybackUi()
+                  }
+              }
+
+              private fun updatePlaybackUi() {
+                  runOnUiThread {
+                      val playing = controller?.isPlaying == true
+
+                      playButton.text = if (playing) {
+                          "●  REPRODUCIENDO"
+                      } else {
+                          "▶  REPRODUCIR"
+                      }
+
+                      playButton.setTextColor(navy)
+                      stopButton.alpha = if (playing) 1f else 0.65f
+                  }
+              }
+
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
 
+                  WindowCompat.setDecorFitsSystemWindows(window, false)
                   window.statusBarColor = navy
                   window.navigationBarColor = navy
 
                   val root = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       gravity = Gravity.CENTER
-                      setPadding(24, 18, 24, 24)
+                      setPadding(24, 18, 24, 18)
                       background = GradientDrawable(
                           GradientDrawable.Orientation.TL_BR,
                           intArrayOf(
@@ -109,6 +140,15 @@ jobs:
                               Color.rgb(30, 35, 110)
                           )
                       )
+                  }
+
+                  // Reservar espacio para las barras del sistema.
+                  ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+                      val bars = insets.getInsets(
+                          WindowInsetsCompat.Type.systemBars()
+                      )
+                      view.setPadding(24, 18 + bars.top, 24, 18 + bars.bottom)
+                      insets
                   }
 
                   val content = LinearLayout(this).apply {
@@ -159,7 +199,7 @@ jobs:
                       setTextColor(turquoise)
                   })
 
-                  val playButton = TextView(this).apply {
+                  playButton = TextView(this).apply {
                       text = "▶  REPRODUCIR"
                       textSize = 16f
                       gravity = Gravity.CENTER
@@ -173,6 +213,7 @@ jobs:
                       }
                       isClickable = true
                       isFocusable = true
+
                       setOnClickListener {
                           if (controller == null) {
                               Toast.makeText(
@@ -182,6 +223,7 @@ jobs:
                               ).show()
                           } else {
                               controller?.play()
+                              updatePlaybackUi()
                           }
                       }
                   }
@@ -193,8 +235,8 @@ jobs:
                       ).apply { topMargin = 24 }
                   )
 
-                  val pauseButton = TextView(this).apply {
-                      text = "Ⅱ  PAUSAR"
+                  stopButton = TextView(this).apply {
+                      text = "■  DETENER"
                       textSize = 16f
                       gravity = Gravity.CENTER
                       includeFontPadding = false
@@ -208,13 +250,15 @@ jobs:
                       }
                       isClickable = true
                       isFocusable = true
+
                       setOnClickListener {
-                          controller?.pause()
+                          controller?.stop()
+                          updatePlaybackUi()
                       }
                   }
 
                   panel.addView(
-                      pauseButton,
+                      stopButton,
                       LinearLayout.LayoutParams(
                           LinearLayout.LayoutParams.MATCH_PARENT, 62
                       ).apply { topMargin = 18 }
@@ -228,6 +272,7 @@ jobs:
                       )
                   )
 
+                  // El contenido principal ocupa el espacio central.
                   root.addView(
                       content,
                       LinearLayout.LayoutParams(
@@ -237,6 +282,7 @@ jobs:
                       )
                   )
 
+                  // Crédito elevado sobre la barra de navegación.
                   root.addView(TextView(this).apply {
                       text = "Desarrollado para Gloria Patricia Cuervo\npor Jorge Rico"
                       textSize = 12f
@@ -244,13 +290,14 @@ jobs:
                       includeFontPadding = true
                       setLineSpacing(4f, 1f)
                       setTextColor(Color.rgb(205, 210, 235))
-                      setPadding(0, 12, 0, 24)
+                      setPadding(0, 12, 0, 8)
                   }, LinearLayout.LayoutParams(
                       LinearLayout.LayoutParams.MATCH_PARENT,
                       LinearLayout.LayoutParams.WRAP_CONTENT
                   ))
 
                   setContentView(root)
+                  ViewCompat.requestApplyInsets(root)
 
                   val token = SessionToken(
                       this,
@@ -262,6 +309,8 @@ jobs:
                   future.addListener({
                       try {
                           controller = future.get()
+                          controller?.addListener(playerListener)
+                          updatePlaybackUi()
                       } catch (e: Exception) {
                           android.util.Log.e(
                               "Sembrando",
@@ -273,6 +322,7 @@ jobs:
               }
 
               override fun onDestroy() {
+                  controller?.removeListener(playerListener)
                   controller?.release()
                   controller = null
                   super.onDestroy()
