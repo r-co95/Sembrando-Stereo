@@ -33,13 +33,9 @@ jobs:
           ZIP_FILE="$GITHUB_WORKSPACE/Emisoras-Colombianas.zip"
 
           if [[ ! -f "$ZIP_FILE" ]]; then
-            echo "No se encontró Emisoras-Colombianas.zip"
-            echo "Archivos ZIP disponibles:"
-            find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -iname "*.zip"
+            echo "ERROR: No se encontró Emisoras-Colombianas.zip"
             exit 1
           fi
-
-          echo "Descomprimiendo: $ZIP_FILE"
 
           unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/proyecto"
 
@@ -57,8 +53,49 @@ jobs:
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Proyecto localizado correctamente:"
-          echo "$PROJECT_DIR"
+          echo "Proyecto localizado: $PROJECT_DIR"
+
+      - name: Reparar namespace Android del Manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+
+          python3 - "$MANIFEST" <<'PY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          path = sys.argv[1]
+
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          android_ns = "http://schemas.android.com/apk/res/android"
+
+          match = re.search(r"<manifest\b[^>]*>", content, flags=re.S)
+
+          if not match:
+              raise SystemExit("ERROR: No se encontró la etiqueta manifest.")
+
+          root_tag = match.group(0)
+
+          if not re.search(r"\bxmlns:android\s*=", root_tag):
+              fixed_tag = root_tag[:-1] + f' xmlns:android="{android_ns}">'
+              content = content[:match.start()] + fixed_tag + content[match.end():]
+
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(content)
+
+              print("Namespace android reparado.")
+          else:
+              print("Namespace android ya declarado.")
+
+          ET.parse(path)
+
+          print("Manifest XML validado correctamente.")
+          PY
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
