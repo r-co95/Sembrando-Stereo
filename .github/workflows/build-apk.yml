@@ -23,7 +23,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Descomprimir proyecto Android
+      - name: Preparar proyecto
         shell: bash
         run: |
           set -euo pipefail
@@ -50,51 +50,628 @@ jobs:
 
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          test -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/logo_sembrando.png"
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
           echo "Proyecto localizado: $PROJECT_DIR"
 
-      - name: Reparar namespace Android del Manifest
+      - name: Diseñar pantalla principal
         shell: bash
         run: |
           set -euo pipefail
 
-          MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          FILE="$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/MainActivity.kt"
+          mkdir -p "$(dirname "$FILE")"
 
-          python3 - "$MANIFEST" <<'PY'
-          import re
+          cat > "$FILE" <<'EOF'
+          package com.sembrandostereo.radio
+
+          import android.app.Activity
+          import android.os.Bundle
+          import android.content.ComponentName
+          import android.content.Intent
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.graphics.drawable.GradientDrawable
+          import android.view.Gravity
+          import android.widget.LinearLayout
+          import android.widget.ImageView
+          import android.widget.TextView
+          import android.widget.ScrollView
+          import android.widget.FrameLayout
+          import android.widget.Toast
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowInsetsCompat
+          import androidx.media3.common.Player
+          import androidx.media3.session.MediaController
+          import androidx.media3.session.SessionToken
+          import com.google.common.util.concurrent.MoreExecutors
+
+          class MainActivity : Activity() {
+
+              private var controller: MediaController? = null
+              private lateinit var playButton: TextView
+              private lateinit var stopButton: TextView
+
+              private val navy = Color.rgb(25, 22, 95)
+              private val turquoise = Color.rgb(72, 216, 203)
+              private val white = Color.WHITE
+
+              private val playerListener = object : Player.Listener {
+                  override fun onIsPlayingChanged(isPlaying: Boolean) {
+                      updatePlaybackUi()
+                  }
+
+                  override fun onPlaybackStateChanged(playbackState: Int) {
+                      updatePlaybackUi()
+                  }
+              }
+
+              private fun updatePlaybackUi() {
+                  runOnUiThread {
+                      val playing = controller?.isPlaying == true
+
+                      playButton.text = if (playing) {
+                          "●  REPRODUCIENDO"
+                      } else {
+                          "▶  REPRODUCIR"
+                      }
+
+                      stopButton.alpha = if (playing) 1f else 0.65f
+                  }
+              }
+
+              private fun openRadioTune() {
+                  val packageName = "fm.radiotune.country.co"
+
+                  try {
+                      val launchIntent =
+                          packageManager.getLaunchIntentForPackage(packageName)
+
+                      if (launchIntent != null) {
+                          launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                          startActivity(launchIntent)
+                      } else {
+                          Toast.makeText(
+                              this,
+                              "No se encontró RadioTune.fm.",
+                              Toast.LENGTH_LONG
+                          ).show()
+                      }
+                  } catch (e: Exception) {
+                      Toast.makeText(
+                          this,
+                          "No fue posible abrir RadioTune.",
+                          Toast.LENGTH_LONG
+                      ).show()
+
+                      android.util.Log.e(
+                          "Sembrando",
+                          "Error abriendo RadioTune",
+                          e
+                      )
+                  }
+              }
+
+              private fun createRadioButton(
+                  text: String,
+                  textColor: Int,
+                  backgroundColor: Int,
+                  outlined: Boolean = false
+              ): TextView {
+                  return TextView(this).apply {
+                      this.text = text
+                      textSize = 18f
+                      typeface = Typeface.DEFAULT_BOLD
+                      gravity = Gravity.CENTER
+                      textAlignment = TextView.TEXT_ALIGNMENT_CENTER
+
+                      maxLines = 3
+                      minLines = 1
+                      includeFontPadding = true
+                      setLineSpacing(3f, 1f)
+
+                      minHeight = (82 * resources.displayMetrics.density).toInt()
+                      setPadding(16, 14, 16, 14)
+
+                      background = GradientDrawable().apply {
+                          setColor(backgroundColor)
+                          cornerRadius = 18f * resources.displayMetrics.density
+
+                          if (outlined) {
+                              setStroke(
+                                  (2 * resources.displayMetrics.density).toInt(),
+                                  turquoise
+                              )
+                          }
+                      }
+
+                      setTextColor(textColor)
+                      isClickable = true
+                      isFocusable = true
+                  }
+              }
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  WindowCompat.setDecorFitsSystemWindows(window, false)
+                  window.statusBarColor = navy
+                  window.navigationBarColor = navy
+
+                  val root = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER
+                      setPadding(24, 18, 24, 18)
+
+                      background = GradientDrawable(
+                          GradientDrawable.Orientation.TL_BR,
+                          intArrayOf(
+                              Color.rgb(18, 20, 75),
+                              navy,
+                              Color.rgb(30, 35, 110)
+                          )
+                      )
+                  }
+
+                  ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+                      val bars = insets.getInsets(
+                          WindowInsetsCompat.Type.systemBars()
+                      )
+
+                      view.setPadding(
+                          24,
+                          18 + bars.top,
+                          24,
+                          18 + bars.bottom
+                      )
+
+                      insets
+                  }
+
+                  val scroll = ScrollView(this).apply {
+                      isFillViewport = true
+                      clipToPadding = false
+                      overScrollMode = ScrollView.OVER_SCROLL_IF_CONTENT_SCROLLS
+                  }
+
+                  val content = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER
+                      setPadding(0, 20, 0, 20)
+                  }
+
+                  val logo = ImageView(this).apply {
+                      setImageResource(R.drawable.logo_sembrando)
+                      scaleType = ImageView.ScaleType.FIT_CENTER
+                  }
+
+                  content.addView(
+                      logo,
+                      LinearLayout.LayoutParams(170, 170)
+                  )
+
+                  content.addView(TextView(this).apply {
+                      text = "SEMBRANDO ESTÉREO"
+                      textSize = 25f
+                      typeface = Typeface.DEFAULT_BOLD
+                      gravity = Gravity.CENTER
+                      setTextColor(white)
+                      maxLines = 2
+                      setPadding(0, 18, 0, 5)
+                  })
+
+                  content.addView(TextView(this).apply {
+                      text = "90.1 FM  ·  RADIO EN VIVO"
+                      textSize = 17f
+                      gravity = Gravity.CENTER
+                      setTextColor(turquoise)
+                      maxLines = 2
+                      setPadding(0, 3, 0, 28)
+                  })
+
+                  val panel = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER
+                      setPadding(16, 22, 16, 22)
+
+                      background = GradientDrawable().apply {
+                          setColor(Color.argb(45, 255, 255, 255))
+                          cornerRadius = 24f
+                          setStroke(
+                              1,
+                              Color.argb(100, 72, 216, 203)
+                          )
+                      }
+                  }
+
+                  panel.addView(TextView(this).apply {
+                      text = "●  TRANSMISIÓN EN DIRECTO"
+                      textSize = 15f
+                      gravity = Gravity.CENTER
+                      typeface = Typeface.DEFAULT_BOLD
+                      setTextColor(turquoise)
+                      maxLines = 2
+                  })
+
+                  playButton = createRadioButton(
+                      "▶  REPRODUCIR",
+                      navy,
+                      turquoise
+                  )
+
+                  playButton.setOnClickListener {
+                      if (controller == null) {
+                          Toast.makeText(
+                              this@MainActivity,
+                              "Conectando con la emisora...",
+                              Toast.LENGTH_SHORT
+                          ).show()
+                      } else {
+                          controller?.play()
+                          updatePlaybackUi()
+                      }
+                  }
+
+                  panel.addView(
+                      playButton,
+                      LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply {
+                          topMargin = 24
+                      }
+                  )
+
+                  stopButton = createRadioButton(
+                      "■  DETENER",
+                      white,
+                      Color.argb(35, 255, 255, 255),
+                      true
+                  )
+
+                  stopButton.setOnClickListener {
+                      controller?.stop()
+                      updatePlaybackUi()
+                  }
+
+                  panel.addView(
+                      stopButton,
+                      LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply {
+                          topMargin = 20
+                      }
+                  )
+
+                  val moreStationsButton = createRadioButton(
+                      "♫  MÁS EMISORAS",
+                      white,
+                      Color.argb(35, 255, 255, 255),
+                      true
+                  )
+
+                  moreStationsButton.setOnClickListener {
+                      openRadioTune()
+                  }
+
+                  panel.addView(
+                      moreStationsButton,
+                      LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply {
+                          topMargin = 20
+                      }
+                  )
+
+                  content.addView(
+                      panel,
+                      LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      )
+                  )
+
+                  scroll.addView(
+                      content,
+                      FrameLayout.LayoutParams(
+                          FrameLayout.LayoutParams.MATCH_PARENT,
+                          FrameLayout.LayoutParams.WRAP_CONTENT
+                      )
+                  )
+
+                  root.addView(
+                      scroll,
+                      LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          0,
+                          1f
+                      )
+                  )
+
+                  root.addView(TextView(this).apply {
+                      text = "Desarrollado para Gloria Patricia Cuervo\npor Jorge Rico"
+                      textSize = 12f
+                      gravity = Gravity.CENTER
+                      maxLines = 3
+                      setLineSpacing(4f, 1f)
+                      setTextColor(Color.rgb(205, 210, 235))
+                      setPadding(0, 12, 0, 8)
+                  }, LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT,
+                      LinearLayout.LayoutParams.WRAP_CONTENT
+                  ))
+
+                  setContentView(root)
+                  ViewCompat.requestApplyInsets(root)
+
+                  val token = SessionToken(
+                      this,
+                      ComponentName(this, PlaybackService::class.java)
+                  )
+
+                  val future = MediaController.Builder(this, token).buildAsync()
+
+                  future.addListener({
+                      try {
+                          controller = future.get()
+                          controller?.addListener(playerListener)
+                          updatePlaybackUi()
+                      } catch (e: Exception) {
+                          android.util.Log.e(
+                              "Sembrando",
+                              "Error conectando radio",
+                              e
+                          )
+                      }
+                  }, MoreExecutors.directExecutor())
+              }
+
+              override fun onDestroy() {
+                  controller?.removeListener(playerListener)
+                  controller?.release()
+                  controller = null
+                  super.onDestroy()
+              }
+          }
+          EOF
+
+      - name: Corregir controles del widget
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          FILE="$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/WidgetCommandReceiver.kt"
+
+          cat > "$FILE" <<'EOF'
+          package com.sembrandostereo.radio
+
+          import android.content.BroadcastReceiver
+          import android.content.ComponentName
+          import android.content.Context
+          import android.content.Intent
+          import android.appwidget.AppWidgetManager
+          import android.widget.RemoteViews
+          import androidx.core.content.ContextCompat
+          import androidx.media3.common.MediaItem
+          import androidx.media3.session.MediaController
+          import androidx.media3.session.SessionToken
+          import com.google.common.util.concurrent.MoreExecutors
+
+          class WidgetCommandReceiver : BroadcastReceiver() {
+
+              override fun onReceive(context: Context, intent: Intent) {
+                  val pending = goAsync()
+
+                  try {
+                      ContextCompat.startForegroundService(
+                          context,
+                          Intent(context, PlaybackService::class.java)
+                      )
+
+                      val token = SessionToken(
+                          context,
+                          ComponentName(context, PlaybackService::class.java)
+                      )
+
+                      val future = MediaController.Builder(context, token).buildAsync()
+
+                      future.addListener({
+                          var controller: MediaController? = null
+
+                          try {
+                              controller = future.get()
+
+                              when (intent.action) {
+                                  ACTION_TOGGLE -> {
+                                      if (controller.isPlaying) {
+                                          controller.pause()
+                                      } else {
+                                          if (controller.mediaItemCount == 0) {
+                                              controller.setMediaItem(
+                                                  MediaItem.fromUri(PlaybackService.RADIO_URL)
+                                              )
+                                              controller.prepare()
+                                          }
+                                          controller.play()
+                                      }
+                                  }
+
+                                  ACTION_PLAY -> {
+                                      if (controller.mediaItemCount == 0) {
+                                          controller.setMediaItem(
+                                              MediaItem.fromUri(PlaybackService.RADIO_URL)
+                                          )
+                                          controller.prepare()
+                                      }
+                                      controller.play()
+                                  }
+
+                                  ACTION_PAUSE -> controller.pause()
+                              }
+
+                              updateWidget(context, controller.playWhenReady)
+
+                          } catch (e: Exception) {
+                              android.util.Log.e(
+                                  "SembrandoWidget",
+                                  "Error en el reproductor",
+                                  e
+                              )
+                          } finally {
+                              controller?.release()
+                              pending.finish()
+                          }
+                      }, MoreExecutors.directExecutor())
+
+                  } catch (e: Exception) {
+                      android.util.Log.e(
+                          "SembrandoWidget",
+                          "No se pudo conectar con la radio",
+                          e
+                      )
+                      pending.finish()
+                  }
+              }
+
+              private fun updateWidget(context: Context, playing: Boolean) {
+                  val manager = AppWidgetManager.getInstance(context)
+                  val ids = manager.getAppWidgetIds(
+                      ComponentName(context, RadioWidgetProvider::class.java)
+                  )
+
+                  ids.forEach { id ->
+                      val views = RemoteViews(
+                          context.packageName,
+                          R.layout.radio_widget
+                      )
+
+                      views.setImageViewResource(
+                          R.id.play_button,
+                          if (playing) android.R.drawable.ic_media_pause
+                          else android.R.drawable.ic_media_play
+                      )
+
+                      manager.updateAppWidget(id, views)
+                  }
+              }
+
+              companion object {
+                  const val ACTION_TOGGLE = "com.sembrandostereo.radio.TOGGLE"
+                  const val ACTION_PLAY = "com.sembrandostereo.radio.PLAY"
+                  const val ACTION_PAUSE = "com.sembrandostereo.radio.PAUSE"
+              }
+          }
+          EOF
+
+      - name: Configurar widget
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          FILE="$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/RadioWidgetProvider.kt"
+
+          cat > "$FILE" <<'EOF'
+          package com.sembrandostereo.radio
+
+          import android.app.PendingIntent
+          import android.appwidget.AppWidgetManager
+          import android.appwidget.AppWidgetProvider
+          import android.content.Context
+          import android.content.Intent
+          import android.widget.RemoteViews
+
+          class RadioWidgetProvider : AppWidgetProvider() {
+
+              override fun onUpdate(
+                  context: Context,
+                  manager: AppWidgetManager,
+                  ids: IntArray
+              ) {
+                  ids.forEach { id ->
+                      val views = RemoteViews(
+                          context.packageName,
+                          R.layout.radio_widget
+                      )
+
+                      val intent = Intent(
+                          context,
+                          WidgetCommandReceiver::class.java
+                      ).setAction(WidgetCommandReceiver.ACTION_TOGGLE)
+
+                      val pending = PendingIntent.getBroadcast(
+                          context,
+                          id,
+                          intent,
+                          PendingIntent.FLAG_UPDATE_CURRENT or
+                              PendingIntent.FLAG_IMMUTABLE
+                      )
+
+                      views.setOnClickPendingIntent(R.id.play_button, pending)
+                      manager.updateAppWidget(id, views)
+                  }
+              }
+          }
+          EOF
+
+      - name: Configurar nombre, icono y acceso a RadioTune
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - "$PROJECT_DIR/app/src/main/AndroidManifest.xml" <<'PY'
+          import os
           import sys
           import xml.etree.ElementTree as ET
 
           path = sys.argv[1]
+          android = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android)
 
-          with open(path, "r", encoding="utf-8") as f:
-              content = f.read()
+          tree = ET.parse(path)
+          root = tree.getroot()
+          ns = "{" + android + "}"
 
-          android_ns = "http://schemas.android.com/apk/res/android"
+          app = root.find("application")
+          if app is None:
+              raise SystemExit("No se encontró application en el Manifest")
 
-          match = re.search(r"<manifest\b[^>]*>", content, flags=re.S)
+          # Mantener el nombre original de la aplicación.
+          app.set(ns + "label", "Emisoras Colombianas")
 
-          if not match:
-              raise SystemExit("ERROR: No se encontró la etiqueta manifest.")
+          # Conservar el icono que ya trae el proyecto.
+          if not app.get(ns + "icon"):
+              app.set(ns + "icon", "@drawable/logo_sembrando")
 
-          root_tag = match.group(0)
+          if not app.get(ns + "roundIcon"):
+              app.set(ns + "roundIcon", "@drawable/logo_sembrando")
 
-          if not re.search(r"\bxmlns:android\s*=", root_tag):
-              fixed_tag = root_tag[:-1] + f' xmlns:android="{android_ns}">'
-              content = content[:match.start()] + fixed_tag + content[match.end():]
+          # Permitir consultar y abrir RadioTune.
+          queries = root.find("queries")
+          if queries is None:
+              queries = ET.Element("queries")
+              root.insert(0, queries)
 
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(content)
+          package_name = "fm.radiotune.country.co"
 
-              print("Namespace android reparado.")
-          else:
-              print("Namespace android ya declarado.")
+          already_added = any(
+              item.tag == "package" and
+              item.get(ns + "name") == package_name
+              for item in queries
+          )
+
+          if not already_added:
+              package = ET.SubElement(queries, "package")
+              package.set(ns + "name", package_name)
+
+          tree.write(path, encoding="utf-8", xml_declaration=True)
 
           ET.parse(path)
-
-          print("Manifest XML validado correctamente.")
+          print("Manifest configurado y validado.")
           PY
 
       - name: Configurar Gradle
