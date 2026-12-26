@@ -1,4 +1,5 @@
-name: Generar APK Sembrando Estéreo
+
+name: Generar APK - Emisoras Colombianas
 
 on:
   workflow_dispatch:
@@ -70,7 +71,6 @@ jobs:
           import android.os.Bundle
           import android.content.ComponentName
           import android.content.Intent
-          import android.net.Uri
           import android.graphics.Color
           import android.graphics.Typeface
           import android.graphics.drawable.GradientDrawable
@@ -94,7 +94,6 @@ jobs:
               private var controller: MediaController? = null
               private lateinit var playButton: TextView
               private lateinit var stopButton: TextView
-              private lateinit var moreStationsButton: TextView
 
               private val navy = Color.rgb(25, 22, 95)
               private val turquoise = Color.rgb(72, 216, 203)
@@ -121,6 +120,38 @@ jobs:
                       }
 
                       stopButton.alpha = if (playing) 1f else 0.65f
+                  }
+              }
+
+              private fun openRadioTune() {
+                  val packageName = "fm.radiotune.country.co"
+
+                  try {
+                      val launchIntent =
+                          packageManager.getLaunchIntentForPackage(packageName)
+
+                      if (launchIntent != null) {
+                          launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                          startActivity(launchIntent)
+                      } else {
+                          Toast.makeText(
+                              this,
+                              "No se encontró Radio Colombia. Instale la aplicación RadioTune.fm.",
+                              Toast.LENGTH_LONG
+                          ).show()
+                      }
+                  } catch (e: Exception) {
+                      Toast.makeText(
+                          this,
+                          "No fue posible abrir Radio Colombia.",
+                          Toast.LENGTH_LONG
+                      ).show()
+
+                      android.util.Log.e(
+                          "Sembrando",
+                          "Error abriendo RadioTune",
+                          e
+                      )
                   }
               }
 
@@ -160,32 +191,6 @@ jobs:
                       setTextColor(textColor)
                       isClickable = true
                       isFocusable = true
-                  }
-              }
-
-              // Abre Radio Colombia instalada, no su página web.
-              private fun openMoreStations() {
-                  val radioPackage = "fm.radiotune.country.co"
-
-                  try {
-                      val launchIntent =
-                          packageManager.getLaunchIntentForPackage(radioPackage)
-
-                      if (launchIntent != null) {
-                          startActivity(launchIntent)
-                      } else {
-                          val playStoreIntent = Intent(
-                              Intent.ACTION_VIEW,
-                              Uri.parse("market://details?id=$radioPackage")
-                          )
-                          startActivity(playStoreIntent)
-                      }
-                  } catch (e: Exception) {
-                      Toast.makeText(
-                          this,
-                          "No se pudo abrir Radio Colombia",
-                          Toast.LENGTH_SHORT
-                      ).show()
                   }
               }
 
@@ -342,7 +347,7 @@ jobs:
                       }
                   )
 
-                  moreStationsButton = createRadioButton(
+                  val moreStationsButton = createRadioButton(
                       "♫  MÁS EMISORAS",
                       white,
                       Color.argb(35, 255, 255, 255),
@@ -350,7 +355,7 @@ jobs:
                   )
 
                   moreStationsButton.setOnClickListener {
-                      openMoreStations()
+                      openRadioTune()
                   }
 
                   panel.addView(
@@ -609,7 +614,7 @@ jobs:
           }
           EOF
 
-      - name: Configurar icono y visibilidad de RadioTune
+      - name: Configurar nombre, icono y acceso a RadioTune
         shell: bash
         run: |
           python3 - "$PROJECT_DIR/app/src/main/AndroidManifest.xml" <<'PY'
@@ -617,37 +622,51 @@ jobs:
           import xml.etree.ElementTree as ET
 
           path = sys.argv[1]
-          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          android = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android)
+
           tree = ET.parse(path)
           root = tree.getroot()
-          ns = "{http://schemas.android.com/apk/res/android}"
-
-          # Permite detectar la aplicación Radio Colombia en Android 11+
-          queries = root.find("queries")
-          if queries is None:
-              queries = ET.Element("queries")
-              application = root.find("application")
-              if application is None:
-                  raise SystemExit("No se encontró application en el Manifest")
-              root.insert(list(root).index(application), queries)
-
-          package_name = "fm.radiotune.country.co"
-
-          already_declared = any(
-              item.tag == "package" and item.get(ns + "name") == package_name
-              for item in queries
-          )
-
-          if not already_declared:
-              package_query = ET.SubElement(queries, "package")
-              package_query.set(ns + "name", package_name)
+          ns = "{" + android + "}"
 
           app = root.find("application")
           if app is None:
               raise SystemExit("No se encontró application en el Manifest")
 
-          app.set(ns + "icon", "@drawable/logo_sembrando")
-          app.set(ns + "roundIcon", "@drawable/logo_sembrando")
+          app.set(ns + "label", "Emisoras Colombianas")
+
+          # Usa el logo existente como icono de respaldo.
+          # Para usar el nuevo icono enviado, agregarlo al proyecto como
+          # res/drawable-nodpi/icono_emisoras_colombianas.png.
+          icon_path = (
+              "res/drawable-nodpi/icono_emisoras_colombianas.png"
+          )
+
+          import os
+          if os.path.isfile(os.path.join(
+              os.path.dirname(path), icon_path
+          )):
+              app.set(ns + "icon", "@drawable/icono_emisoras_colombianas")
+              app.set(ns + "roundIcon", "@drawable/icono_emisoras_colombianas")
+          else:
+              app.set(ns + "icon", "@drawable/logo_sembrando")
+              app.set(ns + "roundIcon", "@drawable/logo_sembrando")
+
+          queries = root.find("queries")
+          if queries is None:
+              queries = ET.Element("queries")
+              root.insert(0, queries)
+
+          package_name = "fm.radiotune.country.co"
+          already_added = any(
+              item.tag == "package" and
+              item.get(ns + "name") == package_name
+              for item in queries
+          )
+
+          if not already_added:
+              package = ET.SubElement(queries, "package")
+              package.set(ns + "name", package_name)
 
           tree.write(path, encoding="utf-8", xml_declaration=True)
           PY
@@ -666,6 +685,6 @@ jobs:
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: SembrandoStereo-APK
+          name: Emisoras-Colombianas-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
