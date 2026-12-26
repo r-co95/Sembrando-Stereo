@@ -1,4 +1,3 @@
-
 name: Generar APK Sembrando Estéreo
 
 on:
@@ -58,7 +57,7 @@ jobs:
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/logo_sembrando.png"
 
-      - name: Diseñar pantalla principal accesible
+      - name: Diseñar pantalla principal
         shell: bash
         run: |
           FILE="$PROJECT_DIR/app/src/main/java/com/sembrandostereo/radio/MainActivity.kt"
@@ -164,8 +163,7 @@ jobs:
                   }
               }
 
-              // Abre directamente Radio Colombia instalada.
-              // Si no está instalada, abre su ficha en Google Play.
+              // Abre Radio Colombia instalada, no su página web.
               private fun openMoreStations() {
                   val radioPackage = "fm.radiotune.country.co"
 
@@ -180,23 +178,14 @@ jobs:
                               Intent.ACTION_VIEW,
                               Uri.parse("market://details?id=$radioPackage")
                           )
-
                           startActivity(playStoreIntent)
                       }
                   } catch (e: Exception) {
-                      try {
-                          val webIntent = Intent(
-                              Intent.ACTION_VIEW,
-                              Uri.parse("https://play.google.com/store/apps/details?id=$radioPackage")
-                          )
-                          startActivity(webIntent)
-                      } catch (ex: Exception) {
-                          Toast.makeText(
-                              this,
-                              "No se pudo abrir Radio Colombia",
-                              Toast.LENGTH_SHORT
-                          ).show()
-                      }
+                      Toast.makeText(
+                          this,
+                          "No se pudo abrir Radio Colombia",
+                          Toast.LENGTH_SHORT
+                      ).show()
                   }
               }
 
@@ -353,7 +342,6 @@ jobs:
                       }
                   )
 
-                  // Botón MÁS EMISORAS
                   moreStationsButton = createRadioButton(
                       "♫  MÁS EMISORAS",
                       white,
@@ -621,7 +609,7 @@ jobs:
           }
           EOF
 
-      - name: Configurar icono de la aplicación
+      - name: Configurar icono y visibilidad de RadioTune
         shell: bash
         run: |
           python3 - "$PROJECT_DIR/app/src/main/AndroidManifest.xml" <<'PY'
@@ -633,6 +621,26 @@ jobs:
           tree = ET.parse(path)
           root = tree.getroot()
           ns = "{http://schemas.android.com/apk/res/android}"
+
+          # Permite detectar la aplicación Radio Colombia en Android 11+
+          queries = root.find("queries")
+          if queries is None:
+              queries = ET.Element("queries")
+              application = root.find("application")
+              if application is None:
+                  raise SystemExit("No se encontró application en el Manifest")
+              root.insert(list(root).index(application), queries)
+
+          package_name = "fm.radiotune.country.co"
+
+          already_declared = any(
+              item.tag == "package" and item.get(ns + "name") == package_name
+              for item in queries
+          )
+
+          if not already_declared:
+              package_query = ET.SubElement(queries, "package")
+              package_query.set(ns + "name", package_name)
 
           app = root.find("application")
           if app is None:
