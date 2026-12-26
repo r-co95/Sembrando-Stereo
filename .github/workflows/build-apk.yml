@@ -164,19 +164,39 @@ jobs:
                   }
               }
 
+              // Abre directamente Radio Colombia instalada.
+              // Si no está instalada, abre su ficha en Google Play.
               private fun openMoreStations() {
+                  val radioPackage = "fm.radiotune.country.co"
+
                   try {
-                      val intent = Intent(
-                          Intent.ACTION_VIEW,
-                          Uri.parse("https://www.radiotune.fm/es-co/colombia")
-                      )
-                      startActivity(intent)
+                      val launchIntent =
+                          packageManager.getLaunchIntentForPackage(radioPackage)
+
+                      if (launchIntent != null) {
+                          startActivity(launchIntent)
+                      } else {
+                          val playStoreIntent = Intent(
+                              Intent.ACTION_VIEW,
+                              Uri.parse("market://details?id=$radioPackage")
+                          )
+
+                          startActivity(playStoreIntent)
+                      }
                   } catch (e: Exception) {
-                      Toast.makeText(
-                          this,
-                          "No se pudo abrir RadioTune",
-                          Toast.LENGTH_SHORT
-                      ).show()
+                      try {
+                          val webIntent = Intent(
+                              Intent.ACTION_VIEW,
+                              Uri.parse("https://play.google.com/store/apps/details?id=$radioPackage")
+                          )
+                          startActivity(webIntent)
+                      } catch (ex: Exception) {
+                          Toast.makeText(
+                              this,
+                              "No se pudo abrir Radio Colombia",
+                              Toast.LENGTH_SHORT
+                          ).show()
+                      }
                   }
               }
 
@@ -333,7 +353,7 @@ jobs:
                       }
                   )
 
-                  // BOTÓN MÁS EMISORAS
+                  // Botón MÁS EMISORAS
                   moreStationsButton = createRadioButton(
                       "♫  MÁS EMISORAS",
                       white,
