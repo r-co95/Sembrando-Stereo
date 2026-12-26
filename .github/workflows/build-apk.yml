@@ -27,7 +27,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           mkdir -p "$RUNNER_TEMP/proyecto"
 
           ZIP_FILE="$GITHUB_WORKSPACE/Emisoras-Colombianas.zip"
@@ -53,7 +52,6 @@ jobs:
           test -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/logo_sembrando.png"
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
           echo "Proyecto localizado: $PROJECT_DIR"
 
       - name: Diseñar pantalla principal
@@ -111,6 +109,10 @@ jobs:
 
               private fun updatePlaybackUi() {
                   runOnUiThread {
+                      if (!::playButton.isInitialized ||
+                          !::stopButton.isInitialized
+                      ) return@runOnUiThread
+
                       val playing = controller?.isPlaying == true
 
                       playButton.text = if (playing) {
@@ -131,7 +133,6 @@ jobs:
                           packageManager.getLaunchIntentForPackage(packageName)
 
                       if (launchIntent != null) {
-                          launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                           startActivity(launchIntent)
                       } else {
                           Toast.makeText(
@@ -152,6 +153,41 @@ jobs:
                           "Error abriendo RadioTune",
                           e
                       )
+                  }
+              }
+
+              private fun sendPlaybackCommand(action: String) {
+                  try {
+                      val command = Intent(
+                          this,
+                          WidgetCommandReceiver::class.java
+                      ).apply {
+                          this.action = action
+                      }
+
+                      sendBroadcast(command)
+
+                      Toast.makeText(
+                          this,
+                          if (action == WidgetCommandReceiver.ACTION_PLAY)
+                              "Conectando con Sembrando Estéreo..."
+                          else
+                              "Deteniendo transmisión...",
+                          Toast.LENGTH_SHORT
+                      ).show()
+
+                  } catch (e: Exception) {
+                      android.util.Log.e(
+                          "Sembrando",
+                          "Error enviando orden de reproducción",
+                          e
+                      )
+
+                      Toast.makeText(
+                          this,
+                          "No fue posible ejecutar la orden.",
+                          Toast.LENGTH_LONG
+                      ).show()
                   }
               }
 
@@ -303,16 +339,9 @@ jobs:
                   )
 
                   playButton.setOnClickListener {
-                      if (controller == null) {
-                          Toast.makeText(
-                              this@MainActivity,
-                              "Conectando con la emisora...",
-                              Toast.LENGTH_SHORT
-                          ).show()
-                      } else {
-                          controller?.play()
-                          updatePlaybackUi()
-                      }
+                      sendPlaybackCommand(
+                          WidgetCommandReceiver.ACTION_PLAY
+                      )
                   }
 
                   panel.addView(
@@ -333,8 +362,9 @@ jobs:
                   )
 
                   stopButton.setOnClickListener {
-                      controller?.stop()
-                      updatePlaybackUi()
+                      sendPlaybackCommand(
+                          WidgetCommandReceiver.ACTION_PAUSE
+                      )
                   }
 
                   panel.addView(
@@ -624,7 +654,6 @@ jobs:
           set -euo pipefail
 
           python3 - "$PROJECT_DIR/app/src/main/AndroidManifest.xml" <<'PY'
-          import os
           import sys
           import xml.etree.ElementTree as ET
 
@@ -640,17 +669,14 @@ jobs:
           if app is None:
               raise SystemExit("No se encontró application en el Manifest")
 
-          # Mantener el nombre original de la aplicación.
           app.set(ns + "label", "Emisoras Colombianas")
 
-          # Conservar el icono que ya trae el proyecto.
           if not app.get(ns + "icon"):
               app.set(ns + "icon", "@drawable/logo_sembrando")
 
           if not app.get(ns + "roundIcon"):
               app.set(ns + "roundIcon", "@drawable/logo_sembrando")
 
-          # Permitir consultar y abrir RadioTune.
           queries = root.find("queries")
           if queries is None:
               queries = ET.Element("queries")
